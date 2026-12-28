@@ -83,8 +83,7 @@ class Component {
   }
 
   destroy() {
-    this.sdk._registry.delete(this.id);
-    this.sdk._enqueue({ type: "destroy", id: this.id });
+    this.sdk._unregister(this);
   }
 }
 
@@ -139,6 +138,13 @@ class SDK {
     this._scheduleFlush();
   }
 
+  _unregister(component) {
+    if (!this._registry.delete(component.id)) return;
+    // The client never saw a pending component, so cancel both operations.
+    if (this._pendingCreates.delete(component)) return;
+    this._enqueue({ type: "destroy", id: component.id });
+  }
+
   _enqueue(message) {
     this._pendingMessages.push(message);
     this._scheduleFlush();
@@ -170,9 +176,20 @@ class SDK {
     for (const c of this._pendingCreates) visit(c);
     this._pendingCreates.clear();
 
-    for (const message of this._pendingMessages) batch.push(message);
+    // Destruction supersedes any queued changes to the same component.
+    for (const message of this._pendingMessages) {
+      if (message.type !== "destroy" && !this._registry.has(message.id)) continue;
+      batch.push(message);
+    }
     this._pendingMessages = [];
     if (this.ws.readyState !== 1 /* OPEN */ || !batch.length) return;
+
+    // Both create and children messages can reference a child removed this turn.
+    for (const message of batch) {
+      if (message.children) {
+        message.children = message.children.filter((id) => this._registry.has(id));
+      }
+    }
 
     const frame = batch.length === 1 ? batch[0] : { type: "batch", messages: batch };
     this.ws.send(JSON.stringify(frame));

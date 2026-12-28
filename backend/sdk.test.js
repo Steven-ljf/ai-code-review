@@ -71,6 +71,69 @@ test("stops dispatching client events after a component is destroyed", async () 
   assert.deepEqual(values, ["before"]);
 });
 
+test("destroying the same component again sends no extra frame", async () => {
+  const { sdk, frames } = setup();
+  const button = sdk.button();
+  await nextTurn();
+  frames.length = 0;
+
+  button.destroy();
+  await nextTurn();
+  button.destroy();
+  await nextTurn();
+
+  assert.deepEqual(frames, [{ type: "destroy", id: button.id }]);
+});
+
+test("destroy before the first flush sends no frame", async () => {
+  const { sdk, frames } = setup();
+  sdk.button().destroy();
+  await nextTurn();
+
+  assert.deepEqual(frames, []);
+});
+
+test("destroy drops stale updates without dropping a sibling's update", async () => {
+  const { sdk, frames } = setup();
+  const removed = sdk.text();
+  const kept = sdk.text();
+  await nextTurn();
+  frames.length = 0;
+
+  removed.update().text("stale").flush();
+  kept.update().text("current").flush();
+  removed.destroy();
+  removed.update().text("late").flush();
+  await nextTurn();
+
+  assert.deepEqual(singleBatch(frames), [
+    { type: "update", id: kept.id, props: { text: "current" } },
+    { type: "destroy", id: removed.id },
+  ]);
+});
+
+test("new and existing parents only reference children still alive at flush", async () => {
+  const { sdk, frames } = setup();
+  const list = sdk.container();
+  const old = sdk.text();
+  await nextTurn();
+  frames.length = 0;
+
+  const row = sdk.container();
+  const temporary = sdk.button();
+  const label = sdk.text();
+  row.children(temporary, label);
+  list.children(old, row);
+  temporary.destroy();
+  old.destroy();
+  await nextTurn();
+
+  const messages = singleBatch(frames);
+  assert.deepEqual(messages.map((m) => m.id), [label.id, row.id, list.id, old.id]);
+  assert.deepEqual(messages[1].children, [label.id]);
+  assert.deepEqual(messages[2].children, [row.id]);
+});
+
 test("an update before the first flush is included in the create message", async () => {
   const { sdk, frames } = setup();
   const input = sdk.input().placeholder("New todo");
