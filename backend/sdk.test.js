@@ -70,3 +70,55 @@ test("stops dispatching client events after a component is destroyed", async () 
   change("after");
   assert.deepEqual(values, ["before"]);
 });
+
+test("an update before the first flush is included in the create message", async () => {
+  const { sdk, frames } = setup();
+  const input = sdk.input().placeholder("New todo");
+  input.update().value("Buy milk").flush();
+  await nextTurn();
+
+  assert.equal(frames.length, 1);
+  assert.equal(frames[0].type, "create");
+  assert.equal(frames[0].id, input.id);
+  assert.deepEqual(frames[0].props, { placeholder: "New todo", value: "Buy milk" });
+});
+
+test("reusing a style object cannot change an already flushed update", async () => {
+  const { sdk, frames } = setup();
+  const first = sdk.text();
+  const second = sdk.text();
+  await nextTurn();
+  frames.length = 0;
+
+  const style = { color: "red" };
+  first.update().style(style).flush();
+  style.color = "blue";
+  second.update().style(style).flush();
+  await nextTurn();
+
+  assert.deepEqual(singleBatch(frames).map((m) => m.props.style.color), ["red", "blue"]);
+});
+
+test("adding a todo clears the input and inserts the item in one frame", async () => {
+  const { sdk, frames } = setup();
+  const input = sdk.input();
+  const list = sdk.container();
+  await nextTurn();
+  frames.length = 0;
+
+  input.update().value("").flush();
+  const item = sdk.text().text("Buy milk");
+  list.children(item);
+  await nextTurn();
+
+  const messages = singleBatch(frames);
+  assert.equal(messages.length, 3);
+  assert.deepEqual(messages.find((m) => m.type === "update"), {
+    type: "update", id: input.id, props: { value: "" },
+  });
+  assert.equal(messages[0].type, "create");
+  assert.equal(messages[0].id, item.id);
+  assert.deepEqual(messages.find((m) => m.type === "children"), {
+    type: "children", id: list.id, children: [item.id],
+  });
+});
