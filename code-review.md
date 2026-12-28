@@ -64,3 +64,9 @@ Test realistic connection counts and list sizes. Track p95 interaction latency, 
 - **WebSocket controls.** Follow [OWASP guidance](https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html) on WSS, trusted origins, authentication and action authorization. Limit message size, event rate and rows per session. Dispatch only registered events. Separate parsing and handler failures in sanitized logs.
 - **Accessibility.** Add [input labels](https://www.w3.org/WAI/tutorials/forms/labels/) and manage focus across edit transitions. Consider Enter, Escape, blank-input feedback and undo for deletion.
 - **Dependencies.** Track [npm lockfiles](https://docs.npmjs.com/cli/v11/configuring-npm/package-lock-json/) for reproducible installs and review dependency licenses before distribution.
+
+### Evaluate React Server Components before expanding the SDK
+
+The SDK currently tells React which controls to create, update and destroy. If the only target is a React web app, prototype one Todo row with [React Server Components](https://react.dev/reference/rsc/server-components). Render saved data on the server, keep the draft and Cancel action in a Client Component, and use [Server Actions](https://react.dev/reference/rsc/server-functions) for Add, Save and Delete. This could let us retire the component registry and custom message handlers. Keeping drafts local is also possible with the existing SDK.
+
+RSC alone provides no persistent channel for server pushes and does not guarantee smaller updates. If non-React clients or live server control matter, keep the custom protocol in the comparison. Before migrating, measure bytes per Add and p95 latency from Save to visible confirmation at the same list sizes, then compare how much code each approach needs to maintain.
