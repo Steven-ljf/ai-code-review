@@ -102,11 +102,20 @@ class Text extends Component {
 class Container extends Component {}
 
 class Input extends Component {
+  _dispatch(event, payload, editId) {
+    if (event === "change") {
+      this._editId = Number.isSafeInteger(editId) && editId > 0 ? editId : undefined;
+    }
+    super._dispatch(event, payload);
+  }
+
   placeholder(val) {
     return this._setProp("placeholder", val);
   }
 
   value(val) {
+    // Bind the value to the edit known now, not to a later edit at flush time.
+    if (this._editId !== undefined) this._setProp("editId", this._editId);
     return this._setProp("value", val);
   }
 }
@@ -124,7 +133,7 @@ class SDK {
         const msg = JSON.parse(rawData);
         if (msg.type === "event") {
           const component = this._registry.get(msg.id);
-          if (component) component._dispatch(msg.event, msg.payload ?? null);
+          if (component) component._dispatch(msg.event, msg.payload ?? null, msg.editId);
         }
       } catch (err) {
         console.error("Failed to parse client message:", err);

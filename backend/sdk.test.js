@@ -162,6 +162,30 @@ test("reusing a style object cannot change an already flushed update", async () 
   assert.deepEqual(singleBatch(frames).map((m) => m.props.style.color), ["red", "blue"]);
 });
 
+test("a reset identifies the edit it was written for, even if a later change arrives", async () => {
+  const { sdk, ws, frames } = setup();
+  const values = [];
+  const input = sdk.input().on("change", (value) => values.push(value));
+  await nextTurn();
+  frames.length = 0;
+  function change(payload, editId) {
+    ws.emit("message", JSON.stringify({ type: "event", id: input.id, event: "change", payload, editId }));
+  }
+
+  change("Alpha", 1);
+  input.update().value("");
+  change("Beta", 2);
+  input.flush();
+  input.update().value("").flush();
+  await nextTurn();
+
+  assert.deepEqual(values, ["Alpha", "Beta"]);
+  assert.deepEqual(singleBatch(frames).map((m) => m.props), [
+    { value: "", editId: 1 },
+    { value: "", editId: 2 },
+  ]);
+});
+
 test("adding a todo clears the input and inserts the item in one frame", async () => {
   const { sdk, frames } = setup();
   const input = sdk.input();
